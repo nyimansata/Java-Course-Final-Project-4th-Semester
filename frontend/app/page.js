@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5001";
+const API_URL = process.env.NEXT_PUBLIC_API_URL || "";
 
 function StatCard({ label, value }) {
   return (
@@ -41,22 +41,48 @@ export default function HomePage() {
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
 
-  const loadData = async (token) => {
-    const headers = { Authorization: `Bearer ${token}` };
-    const [subjectsRes, assignmentsRes, examsRes, scheduleRes] =
-      await Promise.all([
-        fetch(`${API_URL}/api/subjects`, { headers }),
-        fetch(`${API_URL}/api/assignments`, { headers }),
-        fetch(`${API_URL}/api/exams`, { headers }),
-        fetch(`${API_URL}/api/schedules`, { headers }),
-      ]);
+  const clearSession = () => {
+    window.localStorage.removeItem("smartstudy_token");
+    window.localStorage.removeItem("smartstudy_user");
+    setUser(null);
+    setSubjects([]);
+    setAssignments([]);
+    setExams([]);
+    setSchedule([]);
+  };
 
-    if (subjectsRes.ok) setSubjects(await subjectsRes.json());
-    if (assignmentsRes.ok) setAssignments(await assignmentsRes.json());
-    if (examsRes.ok) setExams(await examsRes.json());
-    if (scheduleRes.ok) {
-      const data = await scheduleRes.json();
-      setSchedule(data.schedules || []);
+  const loadData = async (token) => {
+    try {
+      const headers = { Authorization: `Bearer ${token}` };
+      const [subjectsRes, assignmentsRes, examsRes, scheduleRes] =
+        await Promise.all([
+          fetch(`${API_URL}/api/subjects`, { headers }),
+          fetch(`${API_URL}/api/assignments`, { headers }),
+          fetch(`${API_URL}/api/exams`, { headers }),
+          fetch(`${API_URL}/api/schedules`, { headers }),
+        ]);
+
+      if (
+        [subjectsRes, assignmentsRes, examsRes, scheduleRes].some(
+          (response) => response.status === 401,
+        )
+      ) {
+        clearSession();
+        setMessage("Session expired. Please log in again.");
+        return;
+      }
+
+      if (subjectsRes.ok) setSubjects(await subjectsRes.json());
+      if (assignmentsRes.ok) setAssignments(await assignmentsRes.json());
+      if (examsRes.ok) setExams(await examsRes.json());
+      if (scheduleRes.ok) {
+        const data = await scheduleRes.json();
+        setSchedule(data.schedules || []);
+      }
+    } catch (error) {
+      setMessage(
+        "Cannot reach the backend. Make sure it is running (cd backend-java && mvn spring-boot:run).",
+      );
     }
   };
 
@@ -83,9 +109,14 @@ export default function HomePage() {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Authentication failed");
+      const user = data.user || {
+        id: data.id,
+        name: data.name,
+        email: data.email,
+      };
       window.localStorage.setItem("smartstudy_token", data.token);
-      window.localStorage.setItem("smartstudy_user", JSON.stringify(data.user));
-      setUser(data.user);
+      window.localStorage.setItem("smartstudy_user", JSON.stringify(user));
+      setUser(user);
       await loadData(data.token);
       setMessage(
         mode === "login" ? "Welcome back!" : "Account created successfully.",
@@ -100,106 +131,144 @@ export default function HomePage() {
   const handleSubjectCreate = async (event) => {
     event.preventDefault();
     const token = window.localStorage.getItem("smartstudy_token");
-    const response = await fetch(`${API_URL}/api/subjects`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({
-        ...subjectForm,
-        difficulty: Number(subjectForm.difficulty),
-        weeklyHours: Number(subjectForm.weeklyHours),
-      }),
-    });
-    const data = await response.json();
-    if (response.ok) {
-      setSubjects((prev) => [data.subject, ...prev]);
-      setSubjectForm({ name: "", difficulty: "3", weeklyHours: "6" });
-      setMessage("Subject saved.");
-    } else {
-      setMessage(data.error || "Unable to save subject.");
+    try {
+      const response = await fetch(`${API_URL}/api/subjects`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          ...subjectForm,
+          difficulty: Number(subjectForm.difficulty),
+          weeklyHours: Number(subjectForm.weeklyHours),
+        }),
+      });
+      if (response.status === 401) {
+        clearSession();
+        setMessage("Session expired. Please log in again.");
+        return;
+      }
+      const data = await response.json();
+      if (response.ok) {
+        setSubjects((prev) => [data.subject, ...prev]);
+        setSubjectForm({ name: "", difficulty: "3", weeklyHours: "6" });
+        setMessage("Subject saved.");
+      } else {
+        setMessage(data.error || "Unable to save subject.");
+      }
+    } catch (error) {
+      setMessage(
+        "Cannot reach the backend. Make sure it is running (cd backend-java && mvn spring-boot:run).",
+      );
     }
   };
 
   const handleAssignmentCreate = async (event) => {
     event.preventDefault();
     const token = window.localStorage.getItem("smartstudy_token");
-    const response = await fetch(`${API_URL}/api/assignments`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({
-        ...assignmentForm,
-        difficulty: Number(assignmentForm.difficulty),
-        estimatedHours: Number(assignmentForm.estimatedHours),
-      }),
-    });
-    const data = await response.json();
-    if (response.ok) {
-      setAssignments((prev) => [data.assignment, ...prev]);
-      setAssignmentForm({
-        title: "",
-        subjectId: "",
-        dueDate: "",
-        estimatedHours: "3",
-        difficulty: "3",
+    try {
+      const response = await fetch(`${API_URL}/api/assignments`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          ...assignmentForm,
+          difficulty: Number(assignmentForm.difficulty),
+          estimatedHours: Number(assignmentForm.estimatedHours),
+        }),
       });
-      setMessage("Assignment added.");
-    } else {
-      setMessage(data.error || "Unable to add assignment.");
+      if (response.status === 401) {
+        clearSession();
+        setMessage("Session expired. Please log in again.");
+        return;
+      }
+      const data = await response.json();
+      if (response.ok) {
+        setAssignments((prev) => [data.assignment, ...prev]);
+        setAssignmentForm({
+          title: "",
+          subjectId: "",
+          dueDate: "",
+          estimatedHours: "3",
+          difficulty: "3",
+        });
+        setMessage("Assignment added.");
+      } else {
+        setMessage(data.error || "Unable to add assignment.");
+      }
+    } catch (error) {
+      setMessage(
+        "Cannot reach the backend. Make sure it is running (cd backend-java && mvn spring-boot:run).",
+      );
     }
   };
 
   const handleExamCreate = async (event) => {
     event.preventDefault();
     const token = window.localStorage.getItem("smartstudy_token");
-    const response = await fetch(`${API_URL}/api/exams`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify(examForm),
-    });
-    const data = await response.json();
-    if (response.ok) {
-      setExams((prev) => [data.exam, ...prev]);
-      setExamForm({ title: "", subjectId: "", examDate: "" });
-      setMessage("Exam added.");
-    } else {
-      setMessage(data.error || "Unable to add exam.");
+    try {
+      const response = await fetch(`${API_URL}/api/exams`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(examForm),
+      });
+      if (response.status === 401) {
+        clearSession();
+        setMessage("Session expired. Please log in again.");
+        return;
+      }
+      const data = await response.json();
+      if (response.ok) {
+        setExams((prev) => [data.exam, ...prev]);
+        setExamForm({ title: "", subjectId: "", examDate: "" });
+        setMessage("Exam added.");
+      } else {
+        setMessage(data.error || "Unable to add exam.");
+      }
+    } catch (error) {
+      setMessage(
+        "Cannot reach the backend. Make sure it is running (cd backend-java && mvn spring-boot:run).",
+      );
     }
   };
 
   const generateSchedule = async () => {
     const token = window.localStorage.getItem("smartstudy_token");
-    const response = await fetch(`${API_URL}/api/schedule`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-    });
-    const data = await response.json();
-    if (response.ok) {
-      setSchedule(data.schedule || []);
-      setMessage("Schedule generated successfully.");
-    } else {
-      setMessage(data.error || "Unable to create schedule.");
+    try {
+      const response = await fetch(`${API_URL}/api/schedule`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+      });
+      if (response.status === 401) {
+        clearSession();
+        setMessage("Session expired. Please log in again.");
+        return;
+      }
+      const data = await response.json();
+      if (response.ok) {
+        setSchedule(data.schedule || []);
+        setMessage("Schedule generated successfully.");
+      } else {
+        setMessage(data.error || "Unable to create schedule.");
+      }
+    } catch (error) {
+      setMessage(
+        "Cannot reach the backend. Make sure it is running (cd backend-java && mvn spring-boot:run).",
+      );
     }
   };
 
   const logout = () => {
-    window.localStorage.removeItem("smartstudy_token");
-    window.localStorage.removeItem("smartstudy_user");
-    setUser(null);
-    setSubjects([]);
-    setAssignments([]);
-    setExams([]);
-    setSchedule([]);
+    clearSession();
   };
 
   return (

@@ -5,21 +5,19 @@ SmartStudy is a full-stack web application for AI-powered study planning.
 ## Stack
 
 - Frontend: Next.js (React)
-- Backend: Express.js
-- AI scheduling: Python
-- Database: MySQL with Sequelize
+- Backend: Spring Boot (Java)
+- Database: H2 in-memory by default, MySQL optional
 
 ## Run locally
 
-1. Install backend dependencies
-   - cd backend && npm install
+1. Build and start the Java backend
+   - cd backend-java && mvn clean spring-boot:run
 2. Install frontend dependencies
    - cd frontend && npm install
-3. Start MySQL locally and create a database named smartstudy
-4. Start backend
-   - cd backend && npm run dev
-5. Start frontend
+3. Start frontend
    - cd frontend && npm run dev
+
+> Note: The legacy Express.js backend and Python scheduler have been removed from this repository.
 
 ## Features
 
